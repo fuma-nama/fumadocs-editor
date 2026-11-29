@@ -1,3 +1,29 @@
+## @fumadocs-editor/ui@0.8.0
+
+### Declare `@types/react` as an optional peer dependency
+
+The published declarations import from `react`, but the package did not
+declare `@types/react`, so with a strict layout (pnpm without hoisting,
+Bun's isolated linker, Yarn PnP) TypeScript could not find React's types from
+the package and its components became `any`. `@types/react` is now an
+optional peer, so it resolves to the app's own copy.
+
+### Turn Markdown blocks off with `syntax`
+
+`syntax` takes a switch for each Markdown block the editor models:
+`frontmatter`, `heading`, `blockquote`, `bulletList`, `orderedList`,
+`taskList`, `codeBlock`, `horizontalRule`, `table` and `image`. Each
+defaults to `true`. A block that is switched off is kept verbatim, so the
+file still round-trips, and the editor can't make a new one: it leaves the
+slash menu and the block type picker, and neither a Markdown shortcut nor
+a paste creates it. In an editor of your own, pass the same options to
+`editorExtensions({ syntax })`.
+
+### Fixes
+
+- Editing a quote added an extra `>` to each line of a verbatim block inside it, such as an unknown directive.
+- With `headingSuffixes: false`, the block type picker no longer offers heading anchor and TOC settings, which were saved as plain text.
+
 ## @fumadocs-editor/ui@0.7.0
 
 ### `sync.onStatus` reports the status a document opens with
