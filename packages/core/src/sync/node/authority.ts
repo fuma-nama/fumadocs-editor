@@ -219,7 +219,7 @@ export function createDocAuthority({
     if (!state) throw new Error(`no such file: ${path}`);
     // the first opener's syntax wins; every client of one app sends the same
     const syntax = createSyntax(components, options);
-    const schema = getSchema(editorExtensions({ components }));
+    const schema = getSchema(editorExtensions({ components, syntax: syntax.options }));
     const parsed = parseMdxToDoc(state.text, syntax);
     const ydoc = new Y.Doc();
     const fragment = ydoc.getXmlFragment("default");

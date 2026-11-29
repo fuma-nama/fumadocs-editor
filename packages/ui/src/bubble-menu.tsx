@@ -135,42 +135,67 @@ const ghostSelectClass = stylex.props(chrome.button, chrome.ghostSelect).classNa
 const chipClass = stylex.props(chrome.button, styles.chip).className!;
 const iconClass = stylex.props(chrome.button, chrome.iconButton).className!;
 
+/** `node`: the type it turns into, left out while the schema lacks it (`codeBlock: false`) */
 export const TURN_INTO = [
-  { value: "p", label: "Paragraph", icon: Pilcrow, run: (c: Chain) => c.setParagraph() },
+  {
+    value: "p",
+    node: "paragraph",
+    label: "Paragraph",
+    icon: Pilcrow,
+    run: (c: Chain) => c.setParagraph(),
+  },
   {
     value: "h1",
+    node: "heading",
     label: "Heading 1",
     icon: Heading1,
     run: (c: Chain) => c.toggleHeading({ level: 1 }),
   },
   {
     value: "h2",
+    node: "heading",
     label: "Heading 2",
     icon: Heading2,
     run: (c: Chain) => c.toggleHeading({ level: 2 }),
   },
   {
     value: "h3",
+    node: "heading",
     label: "Heading 3",
     icon: Heading3,
     run: (c: Chain) => c.toggleHeading({ level: 3 }),
   },
   {
     value: "bulletList",
+    node: "bulletList",
     label: "Bullet list",
     icon: List,
     run: (c: Chain) => c.toggleBulletList(),
   },
   {
     value: "orderedList",
+    node: "orderedList",
     label: "Numbered list",
     icon: ListOrdered,
     run: (c: Chain) => c.toggleOrderedList(),
   },
-  { value: "taskList", label: "Task list", icon: ListTodo, run: (c: Chain) => c.toggleTaskList() },
-  { value: "blockquote", label: "Quote", icon: TextQuote, run: (c: Chain) => c.toggleBlockquote() },
+  {
+    value: "taskList",
+    node: "taskList",
+    label: "Task list",
+    icon: ListTodo,
+    run: (c: Chain) => c.toggleTaskList(),
+  },
+  {
+    value: "blockquote",
+    node: "blockquote",
+    label: "Quote",
+    icon: TextQuote,
+    run: (c: Chain) => c.toggleBlockquote(),
+  },
   {
     value: "codeBlock",
+    node: "codeBlock",
     label: "Code block",
     icon: SquareCode,
     run: (c: Chain) => c.toggleCodeBlock(),
@@ -200,10 +225,17 @@ export function BlockTypePicker({
   triggerCls: string;
   container: HTMLElement;
 }) {
-  const current = TURN_INTO.find((item) => item.value === block);
+  const { store } = useEditorContext();
+  const items = useMemo(
+    () => TURN_INTO.filter((item) => editor.schema.nodes[item.node]),
+    [editor.schema],
+  );
+  const current = items.find((item) => item.value === block);
+  // without suffix parsing, an anchor would serialize as literal heading text
+  const suffixes = store.syntax?.headingSuffixes !== false;
   return (
     <Picker
-      items={TURN_INTO}
+      items={items}
       value={current}
       onPick={(item) => item.run(editor.chain().focus()).run()}
       side={side}
@@ -216,7 +248,7 @@ export function BlockTypePicker({
         </span>
       )}
       footer={
-        block.startsWith("h") ? (
+        suffixes && block.startsWith("h") ? (
           <div {...stylex.props(styles.headingOptions)}>
             <input
               {...stylex.props(chrome.input, chrome.field, styles.mono)}

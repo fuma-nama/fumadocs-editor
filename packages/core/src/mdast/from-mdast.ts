@@ -35,8 +35,11 @@ import { extractHeadingSuffixes } from "../syntax/heading-suffixes";
 export interface FromMdastContext {
   source: string;
   syntax: Syntax;
-  /** start column of the enclosing block, less one */
-  indent?: number;
+  /**
+   * The text before the enclosing block on its first line: the container
+   * markers (`> `, `- `) and indentation its continuation lines repeat
+   */
+  prefix?: string;
 }
 
 interface PMMark {
@@ -52,11 +55,28 @@ function sliceSource(node: MdNode, ctx: FromMdastContext): string {
 }
 
 /**
- * Continuation lines of sliced source carry the enclosing block's indentation,
- * which serializing adds again: keeping it would grow the indent every save.
+ * a block kept as authored, edited as source: one the converter doesn't
+ * model, or one the syntax switched off
  */
-function dedent(text: string, { indent = 0 }: FromMdastContext): string {
-  return indent === 0 ? text : text.replace(/\n[ \t]*/g, (lead) => "\n" + lead.slice(1 + indent));
+function verbatimBlock(node: MdNode, ctx: FromMdastContext): JSONContent {
+  return { type: "verbatim", attrs: { value: sliceSource(node, ctx) } };
+}
+
+/** a first-line prefix made only of quote and list markers and indentation */
+const CONTAINER_PREFIX = /^[ \t>*+\-\d.)]*$/;
+
+/**
+ * Continuation lines of sliced source repeat the first line's container
+ * prefix (`> `, `- `), which serializing adds again: keeping it would grow
+ * the prefix every save (`> > `). Each `>` comes off where present, every
+ * other prefix character as up to one space. A block that starts after
+ * other text (`<Tab>text`) only carries that text's width.
+ */
+function dedent(text: string, { prefix = "" }: FromMdastContext): string {
+  if (prefix === "" || !text.includes("\n")) return text;
+  const marks = CONTAINER_PREFIX.test(prefix) ? prefix : " ".repeat(prefix.length);
+  const lead = [...marks].map((char) => (char === ">" ? "(?:[ \\t]{0,3}>)?" : "[ \\t]?"));
+  return text.replace(new RegExp(`\n${lead.join("")}`, "g"), "\n");
 }
 
 function withMarks(node: JSONContent, marks: PMMark[]): JSONContent {
@@ -219,10 +239,12 @@ function phrasingToInline(
       case "image":
         out.push(
           withMarks(
-            {
-              type: "image",
-              attrs: { src: node.url, alt: node.alt ?? null, title: node.title ?? null },
-            },
+            ctx.syntax.options.image === false
+              ? { type: "verbatimInline", attrs: { value: sliceSource(node, ctx) } }
+              : {
+                  type: "image",
+                  attrs: { src: node.url, alt: node.alt ?? null, title: node.title ?? null },
+                },
             marks,
           ),
         );
@@ -267,6 +289,9 @@ function withSpread(node: JSONContent, spread: boolean | null | undefined): JSON
 
 function listToNode(node: List, ctx: FromMdastContext): JSONContent {
   const isTask = node.children.some((item) => typeof item.checked === "boolean");
+  // a task list off stays verbatim: as a bullet list it would lose its boxes
+  const type = isTask ? "taskList" : node.ordered ? "orderedList" : "bulletList";
+  if (ctx.syntax.options[type] === false) return verbatimBlock(node, ctx);
 
   const itemToNode = (item: ListItem): JSONContent => {
     const content = item.children.map((child) => blockToNode(child, ctx));
@@ -366,7 +391,10 @@ function mixedChildrenToBlocks(
 }
 
 export function blockToNode(node: RootContent, parent: FromMdastContext): JSONContent {
-  const ctx = { ...parent, indent: (node.position?.start.column ?? 1) - 1 };
+  const { source } = parent;
+  const start = node.position?.start.offset ?? 0;
+  const ctx = { ...parent, prefix: source.slice(source.lastIndexOf("\n", start - 1) + 1, start) };
+  const { options } = ctx.syntax;
   switch (node.type) {
     case "paragraph": {
       // a registered element written inline on its own line (MDX parses
@@ -380,12 +408,14 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
       return { type: "paragraph", content: phrasingToInline(node.children, [], ctx) };
     }
     case "heading": {
+      if (options.heading === false) return verbatimBlock(node, ctx);
       const content = phrasingToInline(node.children, [], ctx);
       const attrs: Record<string, unknown> = { level: node.depth };
-      if (ctx.syntax.options.headingSuffixes !== false) extractHeadingSuffixes(content, attrs);
+      if (options.headingSuffixes !== false) extractHeadingSuffixes(content, attrs);
       return { type: "heading", attrs, content };
     }
     case "blockquote": {
+      if (options.blockquote === false) return verbatimBlock(node, ctx);
       const content = node.children.map((child) => blockToNode(child, ctx));
       return {
         type: "blockquote",
@@ -408,6 +438,7 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
         const component = jsx && componentToNode(jsx, specs.get(FENCE_FILES)!, ctx);
         if (component) return component;
       }
+      if (options.codeBlock === false) return verbatimBlock(node, ctx);
       return {
         type: "codeBlock",
         attrs: { language: node.lang ?? null, meta: node.meta ?? null },
@@ -415,10 +446,12 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
       };
     }
     case "thematicBreak":
+      if (options.horizontalRule === false) return verbatimBlock(node, ctx);
       return { type: "horizontalRule" };
     case "math":
       return mathToNode(node);
     case "table":
+      if (options.table === false) return verbatimBlock(node, ctx);
       return tableToNode(node, ctx);
     case "mdxJsxFlowElement": {
       const component = blockComponentToNode(node, ctx);
@@ -439,20 +472,21 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
       const jsx = spec && admonitionAsJsx(node);
       const component = jsx ? componentToNode(jsx, spec!, ctx) : null;
       if (component) return component;
-      return { type: "verbatim", attrs: { value: sliceSource(node, ctx) } };
+      return verbatimBlock(node, ctx);
     }
     case "mdxFlowExpression":
       return { type: "mdxFlowExpression", attrs: { value: node.value } };
     case "mdxjsEsm":
       return { type: "mdxjsEsm", attrs: { value: node.value } };
     case "yaml":
+      if (options.frontmatter === false) return verbatimBlock(node, ctx);
       return {
         type: "frontmatter",
         content: node.value ? [{ type: "text", text: node.value }] : [],
       };
     default:
       // definition, footnoteDefinition, html, ...
-      return { type: "verbatim", attrs: { value: sliceSource(node, ctx) } };
+      return verbatimBlock(node, ctx);
   }
 }
 

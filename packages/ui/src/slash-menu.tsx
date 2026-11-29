@@ -5,7 +5,8 @@ import { consts } from "./styles/consts.stylex";
 // side-effect imports: register the extension packages' command typings
 import "@tiptap/starter-kit";
 import "@tiptap/extension-list";
-import { Extension, type Editor, type Range } from "@tiptap/core";
+import { Extension, type Editor, type JSONContent, type Range } from "@tiptap/core";
+import type { Schema } from "@tiptap/pm/model";
 import { PluginKey } from "@tiptap/pm/state";
 import Suggestion, { type SuggestionProps } from "@tiptap/suggestion";
 import { ReactRenderer } from "@tiptap/react";
@@ -75,57 +76,60 @@ export interface SlashItem {
   group: string;
   icon?: ReactNode;
   mono?: boolean;
+  /** the node type the item makes: left out while the schema lacks it (`codeBlock: false`) */
+  node?: string;
   run: (editor: Editor, range: Range) => void;
 }
 
 const block = (
   title: string,
+  node: string | undefined,
   icon: ReactNode,
   run: (editor: Editor, range: Range) => void,
-): SlashItem => ({ title, group: "Blocks", icon, run });
+): SlashItem => ({ title, group: "Blocks", node, icon, run });
 
 const BLOCKS: SlashItem[] = [
-  block("Heading 1", <Heading1 size={15} />, (e, r) =>
+  block("Heading 1", "heading", <Heading1 size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).setHeading({ level: 1 }).run(),
   ),
-  block("Heading 2", <Heading2 size={15} />, (e, r) =>
+  block("Heading 2", "heading", <Heading2 size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).setHeading({ level: 2 }).run(),
   ),
-  block("Heading 3", <Heading3 size={15} />, (e, r) =>
+  block("Heading 3", "heading", <Heading3 size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).setHeading({ level: 3 }).run(),
   ),
-  block("Bullet list", <List size={15} />, (e, r) =>
+  block("Bullet list", "bulletList", <List size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).toggleBulletList().run(),
   ),
-  block("Numbered list", <ListOrdered size={15} />, (e, r) =>
+  block("Numbered list", "orderedList", <ListOrdered size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).toggleOrderedList().run(),
   ),
-  block("Task list", <ListTodo size={15} />, (e, r) =>
+  block("Task list", "taskList", <ListTodo size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).toggleTaskList().run(),
   ),
-  block("Quote", <TextQuote size={15} />, (e, r) =>
+  block("Quote", "blockquote", <TextQuote size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).toggleBlockquote().run(),
   ),
-  block("Code block", <SquareCode size={15} />, (e, r) =>
+  block("Code block", "codeBlock", <SquareCode size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).toggleCodeBlock().run(),
   ),
-  block("Code tabs", <SquareDashedBottomCode size={15} />, (e, r) => {
+  block("Code tabs", "codeBlock", <SquareDashedBottomCode size={15} />, (e, r) => {
     e.chain().focus().deleteRange(r).toggleCodeBlock().run();
     addCodeTab(e, e.state.selection.$from.before());
   }),
-  block("Divider", <Minus size={15} />, (e, r) =>
+  block("Divider", "horizontalRule", <Minus size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).setHorizontalRule().run(),
   ),
-  block("Table", <Table2 size={15} />, (e, r) =>
+  block("Table", "table", <Table2 size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run(),
   ),
 ];
 
 const MATH_ITEMS: SlashItem[] = [
-  block("Math block", <Sigma size={15} />, (e, r) =>
+  block("Math block", "mathBlock", <Sigma size={15} />, (e, r) =>
     e.chain().focus().deleteRange(r).setNode("mathBlock").run(),
   ),
-  block("Inline math", <Radical size={15} />, (e, r) =>
+  block("Inline math", "mathInline", <Radical size={15} />, (e, r) =>
     e
       .chain()
       .focus()
@@ -141,6 +145,7 @@ const FRONTMATTER_SEED = "title: ";
 const FRONTMATTER: SlashItem = {
   title: "Frontmatter",
   group: "Document",
+  node: FRONTMATTER_NODE,
   icon: <ScrollText size={15} />,
   run: (e, r) =>
     e
@@ -157,11 +162,14 @@ const FRONTMATTER: SlashItem = {
 
 /** document-level items: a frontmatter block, while the document has none */
 export function documentItems(editor: Editor): SlashItem[] {
-  return editor.state.doc.firstChild?.type.name === FRONTMATTER_NODE ? [] : [FRONTMATTER];
+  const { schema, doc } = editor.state;
+  return schema.nodes[FRONTMATTER_NODE] && doc.firstChild?.type.name !== FRONTMATTER_NODE
+    ? [FRONTMATTER]
+    : [];
 }
 
 function imageItem(providers: EditorProviders): SlashItem {
-  return block("Image", <ImageIcon size={15} />, (e, r) => {
+  return block("Image", "image", <ImageIcon size={15} />, (e, r) => {
     const { media } = providers;
     if (media) {
       const input = document.createElement("input");
@@ -186,6 +194,13 @@ function imageItem(providers: EditorProviders): SlashItem {
   });
 }
 
+/** a component's seed with the nodes the syntax switched off (Steps' heading) as paragraphs */
+function fitToSchema(node: JSONContent, schema: Schema): JSONContent {
+  if (node.type === "text") return node;
+  const content = node.content?.map((child) => fitToSchema(child, schema));
+  return schema.nodes[node.type!] ? { ...node, content } : { type: "paragraph", content };
+}
+
 function componentItems(specs: Map<string, UiComponentSpec>): SlashItem[] {
   const childOnly = childOnlyNames(specs.values());
   const items: SlashItem[] = [];
@@ -200,7 +215,7 @@ function componentItems(specs: Map<string, UiComponentSpec>): SlashItem[] {
           .chain()
           .focus()
           .deleteRange(range)
-          .insertContentAt(range.from, spec.insert!(specs))
+          .insertContentAt(range.from, fitToSchema(spec.insert!(specs), editor.schema))
           .run();
         focusAt(editor, range.from + 1);
       },
@@ -368,11 +383,13 @@ export function slashMenu(
   providers: EditorProviders,
   math?: boolean,
 ): Extension {
-  const all = insertItems(specMap, providers, math);
-
   return Extension.create({
     name: "fdeSlashMenu",
     addProseMirrorPlugins() {
+      const { schema } = this.editor;
+      const all = insertItems(specMap, providers, math).filter(
+        (item) => !item.node || schema.nodes[item.node],
+      );
       return [
         Suggestion<SlashItem, SlashItem>({
           pluginKey: new PluginKey("fdeSlash"),

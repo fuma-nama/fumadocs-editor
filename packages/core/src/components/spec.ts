@@ -84,6 +84,12 @@ export interface ComponentSpec {
  * Parse-level feature switches. Unknown constructs still round-trip
  * byte-for-byte. Disabling a feature only stops it being structurally
  * editable.
+ *
+ * Dialects (`headingSuffixes`, `directives`, `math`) change how text
+ * parses. Block switches (`codeBlock`, `frontmatter`, …) are named after
+ * the node they turn off and default true. Off, the construct is kept
+ * verbatim, and the node is left out of the schema
+ * (`editorExtensions({ syntax })`), so the editor can't create one.
  */
 export interface SyntaxOptions {
   /**
@@ -103,6 +109,29 @@ export interface SyntaxOptions {
    * default; changes how `$`-delimited text parses.
    */
   math?: boolean;
+  /** YAML frontmatter at the top of the file. Default true. */
+  frontmatter?: boolean;
+  /** `#` and setext headings. Default true. */
+  heading?: boolean;
+  /** `>` block quotes. Default true. */
+  blockquote?: boolean;
+  /** `-` / `*` bullet lists. Default true. */
+  bulletList?: boolean;
+  /** `1.` numbered lists. Default true. */
+  orderedList?: boolean;
+  /**
+   * GFM task lists (`- [ ]`). Default true. Off, a task list is kept
+   * verbatim, not read as a bullet list.
+   */
+  taskList?: boolean;
+  /** Fenced code blocks. Default true. A ` ```files ` fence follows `filesFenceSpecs`. */
+  codeBlock?: boolean;
+  /** Thematic breaks (`---`), the editor's divider. Default true. */
+  horizontalRule?: boolean;
+  /** GFM tables. Default true. */
+  table?: boolean;
+  /** Images (`![alt](src)`), kept inline as source when off. Default true. */
+  image?: boolean;
 }
 
 /**

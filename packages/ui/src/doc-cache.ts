@@ -14,9 +14,10 @@ const cache = new Map<string, Entry>();
 const EMPTY_OPTIONS: SyntaxOptions = {};
 
 export function sameOptions(a: SyntaxOptions = EMPTY_OPTIONS, b: SyntaxOptions = EMPTY_OPTIONS) {
-  return (
-    a.directives === b.directives && a.math === b.math && a.headingSuffixes === b.headingSuffixes
-  );
+  if (a === b) return true;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)] as (keyof SyntaxOptions)[]);
+  for (const key of keys) if (a[key] !== b[key]) return false;
+  return true;
 }
 
 let parseModule: Promise<typeof import("@fumadocs-editor/core/parse")> | undefined;
