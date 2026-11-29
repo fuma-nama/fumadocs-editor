@@ -7,7 +7,7 @@ description: Dialects, feature switches and the verbatim fallback
 Two props decide what the editor understands:
 
 - `components`: the component [specs](/components)
-- `syntax`: switches for Markdown dialects
+- `syntax`: switches for Markdown dialects and blocks
 
 What neither covers still round-trips:
 
@@ -75,6 +75,33 @@ string.
 
 </Accordion>
 </Accordions>
+
+## Block switches
+
+Leave a Markdown block out of the editor when your pages shouldn't use it.
+Each switch is named after the block's node and defaults to `true`:
+
+<include meta='title="body-editor.tsx"'>../examples/syntax-blocks.tsx</include>
+
+| Option           | Turns off        |
+| ---------------- | ---------------- |
+| `frontmatter`    | YAML frontmatter |
+| `heading`        | Headings         |
+| `blockquote`     | Quotes           |
+| `bulletList`     | Bullet lists     |
+| `orderedList`    | Numbered lists   |
+| `taskList`       | Task lists       |
+| `codeBlock`      | Code blocks      |
+| `horizontalRule` | Dividers         |
+| `table`          | Tables           |
+| `image`          | Images           |
+
+Unlike a dialect, a switch doesn't change how the file parses. A block that
+is switched off:
+
+- is kept verbatim, so existing ones still round-trip
+- isn't in the slash menu or the block type picker
+- can't be made by a Markdown shortcut or a paste
 
 ## Not yet editable
 

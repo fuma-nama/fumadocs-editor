@@ -15,6 +15,20 @@ import type { DocSnapshot } from "../src/document";
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(dir, "fixtures");
 
+/** every block switch off: each construct is kept verbatim */
+const blocksOff = createSyntax([], {
+  frontmatter: false,
+  heading: false,
+  blockquote: false,
+  bulletList: false,
+  orderedList: false,
+  taskList: false,
+  codeBlock: false,
+  horizontalRule: false,
+  table: false,
+  image: false,
+});
+
 const fixtures = readdirSync(fixturesDir)
   .filter((file) => file.endsWith(".mdx") || file.endsWith(".md"))
   .map((file) => [file, readFileSync(path.join(fixturesDir, file), "utf-8")] as const);
@@ -31,6 +45,14 @@ describe("fixtures", () => {
       const normalized = serializeDocToMdx(doc);
       const reparsed = parseMdxToDoc(normalized);
       expect(serializeDocToMdx(reparsed.doc)).toBe(normalized);
+    });
+
+    test(`every block off: zero-diff round trip, idempotent normalization: ${name}`, () => {
+      const { doc, snapshot } = parseMdxToDoc(source, blocksOff);
+      expect(serializeDocToMdx(doc, snapshot, blocksOff)).toBe(source);
+      const normalized = serializeDocToMdx(doc, undefined, blocksOff);
+      const reparsed = parseMdxToDoc(normalized, blocksOff);
+      expect(serializeDocToMdx(reparsed.doc, undefined, blocksOff)).toBe(normalized);
     });
 
     test(`an assembled snapshot matches the parse of its own text: ${name}`, () => {
@@ -94,6 +116,7 @@ describe.skipIf(!existsSync(corpus))("fumadocs docs corpus", () => {
     ["math", createSyntax([], { math: true })],
     ["files fence", createSyntax(filesFenceSpecs)],
     ["all dialects", createSyntax([admonitionSpec, ...filesFenceSpecs], { math: true })],
+    ["every block off", blocksOff],
   ] as const;
 
   for (const [label, syntax] of syntaxes) {
