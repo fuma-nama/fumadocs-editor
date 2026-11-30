@@ -1,20 +1,16 @@
 core:changelogs:
-  - content: "---\npackages:\n  \"@fumadocs-editor/core\":\n    type: minor\n  \"@fumadocs-editor/ui\":\n    type: minor\n---\n\n### Turn Markdown blocks off with `syntax`\n\n`syntax` takes a switch for each Markdown block the editor models:\n`frontmatter`, `heading`, `blockquote`, `bulletList`, `orderedList`,\n`taskList`, `codeBlock`, `horizontalRule`, `table` and `image`. Each\ndefaults to `true`. A block that is switched off is kept verbatim, so the\nfile still round-trips, and the editor can't make a new one: it leaves the\nslash menu and the block type picker, and neither a Markdown shortcut nor\na paste creates it. In an editor of your own, pass the same options to\n`editorExtensions({ syntax })`.\n\n### Fixes\n\n- Editing a quote added an extra `>` to each line of a verbatim block inside it, such as an unknown directive.\n- With `headingSuffixes: false`, the block type picker no longer offers heading anchor and TOC settings, which were saved as plain text.\n"
-    filename: 2026-11-29-block-switches.md
-    v: 0.0.0
-  - content: "---\npackages:\n  \"@fumadocs-editor/ui\":\n    type: patch\n---\n\n### Declare `@types/react` as an optional peer dependency\n\nThe published declarations import from `react`, but the package did not\ndeclare `@types/react`, so with a strict layout (pnpm without hoisting,\nBun's isolated linker, Yarn PnP) TypeScript could not find React's types from\nthe package and its components became `any`. `@types/react` is now an\noptional peer, so it resolves to the app's own copy.\n"
-    filename: 2026-11-24-types-react-peer.md
+  - content: "---\npackages:\n  \"@fumadocs-editor/core\":\n    type: patch\n  \"@fumadocs-editor/ui\":\n    type: patch\n---\n\n### Switched-off syntax isn't parsed\n\nA `syntax` switch that is off now turns its syntax off in the parser, like\n`$` with `math` off: with `heading: false`, `## Title` is a paragraph that\nreads \"## Title\", where the previous release showed a read-only source\nblock. With `codeBlock` off, the code inside a fence is parsed as MDX, so a\nfence that holds JSX, `{}` expressions or `import` lines makes the file fail\nto parse.\n\n### `list` replaces `bulletList` and `orderedList`\n\nOne switch turns off bullet, numbered and task lists: the parser reads them\nwith one construct.\n"
+    filename: 2026-11-30-plain-text-switches.md
     v: 0.0.0
 core:packages:
   - id: npm:@fumadocs-editor/studio
     updated: true
   - changelogIds:
-      - 2026-11-29-block-switches.md
+      - 2026-11-30-plain-text-switches.md
     id: npm:@fumadocs-editor/core
     updated: true
   - changelogIds:
-      - 2026-11-24-types-react-peer.md
-      - 2026-11-29-block-switches.md
+      - 2026-11-30-plain-text-switches.md
     id: npm:@fumadocs-editor/ui
     updated: true
 npm:packages:
