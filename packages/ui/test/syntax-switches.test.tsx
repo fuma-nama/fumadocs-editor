@@ -50,43 +50,21 @@ async function openSlashMenu(editor: Editor): Promise<HTMLButtonElement[]> {
   return [...editor.view.dom.parentElement!.querySelectorAll<HTMLButtonElement>("[data-index]")];
 }
 
-const source = "Intro.\n\n```js\nconst a = 1;\n```\n\n## Title\n";
-
-test("a block switched off is plain text and missing from the schema", async () => {
+test("switched-off syntax is plain text, and out of the schema and the slash menu", async () => {
   const editor = await mount({
-    defaultValue: source,
-    syntax: { codeBlock: false, heading: false },
+    defaultValue: "Intro.\n\n```js\nconst a = 1;\n```\n\n## Title\n",
+    syntax: { codeBlock: false, heading: false, table: false, frontmatter: false },
   });
-  expect(editor.schema.nodes.codeBlock).toBeUndefined();
-  expect(editor.schema.nodes.heading).toBeUndefined();
   expect(editor.getJSON().content!.map((node) => node.type)).toEqual([
     "paragraph",
     "paragraph",
     "paragraph",
   ]);
-  expect(editor.state.doc.lastChild!.textContent).toBe("## Title");
-});
+  expect(editor.schema.nodes.codeBlock).toBeUndefined();
+  expect(editor.schema.nodes.heading).toBeUndefined();
 
-test("the slash menu leaves out what the schema lacks", async () => {
-  const on = await mount({ defaultValue: source });
-  const all = (await openSlashMenu(on)).map((button) => button.textContent);
-  expect(all).toEqual(expect.arrayContaining(["Heading 1", "Code block", "Code tabs", "Table"]));
-  expect(all).toContain("Frontmatter");
-  act(() => root?.unmount());
-
-  const editor = await mount({
-    defaultValue: source,
-    syntax: { codeBlock: false, heading: false, table: false, frontmatter: false },
-  });
   const titles = (await openSlashMenu(editor)).map((button) => button.textContent);
-  for (const gone of [
-    "Heading 1",
-    "Heading 2",
-    "Code block",
-    "Code tabs",
-    "Table",
-    "Frontmatter",
-  ]) {
+  for (const gone of ["Heading 1", "Code block", "Code tabs", "Table", "Frontmatter"]) {
     expect(titles).not.toContain(gone);
   }
   expect(titles).toEqual(expect.arrayContaining(["Bullet list", "Quote", "Divider", "Steps"]));

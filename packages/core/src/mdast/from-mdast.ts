@@ -54,11 +54,6 @@ function sliceSource(node: MdNode, ctx: FromMdastContext): string {
   return dedent(ctx.source.slice(start, end), ctx);
 }
 
-/** a block the converter doesn't model: kept as authored, edited as source */
-function verbatimBlock(node: MdNode, ctx: FromMdastContext): JSONContent {
-  return { type: "verbatim", attrs: { value: sliceSource(node, ctx) } };
-}
-
 /** a first-line prefix made only of quote and list markers and indentation */
 const CONTAINER_PREFIX = /^[ \t>*+\-\d.)]*$/;
 
@@ -458,7 +453,7 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
       const jsx = spec && admonitionAsJsx(node);
       const component = jsx ? componentToNode(jsx, spec!, ctx) : null;
       if (component) return component;
-      return verbatimBlock(node, ctx);
+      return { type: "verbatim", attrs: { value: sliceSource(node, ctx) } };
     }
     case "mdxFlowExpression":
       return { type: "mdxFlowExpression", attrs: { value: node.value } };
@@ -471,7 +466,7 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
       };
     default:
       // definition, footnoteDefinition, html, ...
-      return verbatimBlock(node, ctx);
+      return { type: "verbatim", attrs: { value: sliceSource(node, ctx) } };
   }
 }
 

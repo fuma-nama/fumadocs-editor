@@ -81,14 +81,12 @@ export interface ComponentSpec {
 }
 
 /**
- * Parse-level feature switches. Unknown constructs still round-trip
- * byte-for-byte. Disabling a feature only stops it being structurally
- * editable.
+ * Parse-level feature switches. Unknown constructs and unedited blocks still
+ * round-trip byte-for-byte.
  *
- * Dialects (`headingSuffixes`, `directives`, `math`) add syntax. Block
- * switches (`codeBlock`, `frontmatter`, …) default true and take syntax
- * away: off, the parser doesn't read it, so its text is plain Markdown
- * text, and its node is left out of the schema (`editorExtensions({ syntax })`).
+ * `headingSuffixes`, `directives` and `math` add syntax. The rest default
+ * true and take syntax away: off, the parser doesn't read it, and
+ * `editorExtensions({ syntax })` leaves its node out.
  */
 export interface SyntaxOptions {
   /**
