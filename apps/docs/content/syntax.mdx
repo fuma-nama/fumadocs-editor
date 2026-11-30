@@ -78,30 +78,35 @@ string.
 
 ## Block switches
 
-Leave a Markdown block out of the editor when your pages shouldn't use it.
-Each switch is named after the block's node and defaults to `true`:
+Turn off Markdown syntax your pages don't use. Each switch defaults to
+`true`:
 
 <include meta='title="body-editor.tsx"'>../examples/syntax-blocks.tsx</include>
 
-| Option           | Turns off        |
-| ---------------- | ---------------- |
-| `frontmatter`    | YAML frontmatter |
-| `heading`        | Headings         |
-| `blockquote`     | Quotes           |
-| `bulletList`     | Bullet lists     |
-| `orderedList`    | Numbered lists   |
-| `taskList`       | Task lists       |
-| `codeBlock`      | Code blocks      |
-| `horizontalRule` | Dividers         |
-| `table`          | Tables           |
-| `image`          | Images           |
+| Option           | Turns off                       |
+| ---------------- | ------------------------------- |
+| `frontmatter`    | YAML frontmatter                |
+| `heading`        | Headings                        |
+| `blockquote`     | Quotes                          |
+| `list`           | Bullet, numbered and task lists |
+| `taskList`       | Task lists                      |
+| `codeBlock`      | Code blocks                     |
+| `horizontalRule` | Dividers                        |
+| `table`          | Tables                          |
+| `image`          | Images                          |
 
-Unlike a dialect, a switch doesn't change how the file parses. A block that
-is switched off:
+A switched-off syntax isn't parsed, so its text stays plain text, like `$`
+with `math` off: `## Title` is a paragraph that reads "## Title". The
+editor can't create the block either. It isn't in the slash menu or the
+block type picker, and Markdown shortcuts and pasting don't make one.
 
-- is kept verbatim, so existing ones still round-trip
-- isn't in the slash menu or the block type picker
-- can't be made by a Markdown shortcut or a paste
+Unedited blocks are saved as they were, while edited text is escaped:
+`## Title` saves as `\## Title`.
+
+<Callout type="warn" title="Fenced code becomes MDX">
+  With `codeBlock` off, the code inside a fence is parsed as MDX. A fence that holds JSX, `{}`
+  expressions or `import` lines makes the file fail to parse.
+</Callout>
 
 ## Not yet editable
 

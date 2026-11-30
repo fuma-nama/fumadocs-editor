@@ -11,14 +11,12 @@ import {
   serializeDocToMdx,
   type SyntaxOptions,
 } from "../src";
-import { componentTypeName } from "../src/components/structure";
 
 const ALL_OFF: SyntaxOptions = {
   frontmatter: false,
   heading: false,
   blockquote: false,
-  bulletList: false,
-  orderedList: false,
+  list: false,
   taskList: false,
   codeBlock: false,
   horizontalRule: false,
@@ -40,90 +38,59 @@ function find(node: JSONContent, type: string): JSONContent | undefined {
   return undefined;
 }
 
-/** the switch, a block it turns off, and the node that block parses to while on */
-const blocks: [keyof SyntaxOptions, string, string][] = [
-  ["frontmatter", "---\ntitle: Hello\n---", "frontmatter"],
-  ["heading", "## Title [#custom-id]", "heading"],
-  ["blockquote", "> quoted\n> text", "blockquote"],
-  ["bulletList", "- one\n- two", "bulletList"],
-  ["orderedList", "3. three\n4. four", "orderedList"],
-  ["taskList", "- [ ] todo\n- [x] done", "taskList"],
-  ["codeBlock", '```ts title="a.ts"\nconst a = 1;\n```', "codeBlock"],
-  ["horizontalRule", "***", "horizontalRule"],
-  ["table", "| a | b |\n| - | :-: |\n| 1 | 2 |", "table"],
+/** the switch, a block using its syntax, the node it parses to while on, and the nodes while off */
+const blocks: [keyof SyntaxOptions, string, string, string[]][] = [
+  ["frontmatter", "---\ntitle: Hello\n---", "frontmatter", ["horizontalRule", "heading"]],
+  ["heading", "## Title [#custom-id]", "heading", ["paragraph"]],
+  ["blockquote", "> quoted\n> text", "blockquote", ["paragraph"]],
+  ["list", "- one\n- two", "bulletList", ["paragraph"]],
+  ["list", "3. three\n4. four", "orderedList", ["paragraph"]],
+  ["list", "- [ ] todo", "taskList", ["paragraph"]],
+  ["taskList", "- [ ] todo\n- [x] done", "taskList", ["bulletList"]],
+  ["codeBlock", '```ts title="a.ts"\nconst a = 1;\n```', "codeBlock", ["paragraph"]],
+  ["horizontalRule", "***", "horizontalRule", ["paragraph"]],
+  ["table", "| a | b |\n| - | :-: |\n| 1 | 2 |", "table", ["paragraph"]],
 ];
 
-describe.each(blocks)("%s: false", (key, block, type) => {
+describe.each(blocks)("%s: false, %j", (key, block, type, off) => {
   const source = `${block}\n\nAfter.\n`;
-  const off = createSyntax([], { [key]: false });
+  const syntax = createSyntax([], { [key]: false });
 
   test("on by default", () => {
-    const { doc } = parseMdxToDoc(source);
-    expect(doc.content![0].type).toBe(type);
+    expect(parseMdxToDoc(source).doc.content![0].type).toBe(type);
   });
 
-  test("the block is kept verbatim", () => {
-    const { doc } = parseMdxToDoc(source, off);
-    expect(doc.content![0]).toEqual({ type: "verbatim", attrs: { value: block } });
-    expect(doc.content![1].type).toBe("paragraph");
+  test("off, it parses as plain Markdown", () => {
+    const { doc } = parseMdxToDoc(source, syntax);
+    expect(doc.content!.map((node) => node.type)).toEqual([...off, "paragraph"]);
+    expect(find(doc, type)).toBeUndefined();
   });
 
-  test("it round-trips byte-for-byte, with or without a snapshot", () => {
-    const { doc, snapshot } = parseMdxToDoc(source, off);
-    expect(serializeDocToMdx(doc, snapshot, off)).toBe(source);
-    expect(serializeDocToMdx(doc, undefined, off)).toBe(source);
-  });
-});
-
-describe("image: false", () => {
-  const off = createSyntax([], { image: false });
-  const source = 'See ![the logo](/logo.png "Logo") and [![badge](/b.svg)](/ci).\n';
-
-  test("images are kept inline as source", () => {
-    const { doc } = parseMdxToDoc(source, off);
-    const paragraph = doc.content![0];
-    expect(find(paragraph, "image")).toBeUndefined();
-    const verbatim = paragraph.content!.filter((node) => node.type === "verbatimInline");
-    expect(verbatim.map((node) => node.attrs!.value)).toEqual([
-      '![the logo](/logo.png "Logo")',
-      "![badge](/b.svg)",
-    ]);
-    // the linked image keeps its link
-    expect(verbatim[1].marks).toEqual([{ type: "link", attrs: { href: "/ci", title: null } }]);
-  });
-
-  test("an edited paragraph writes the images back as they were", () => {
-    const { doc, snapshot } = parseMdxToDoc(source, off);
-    const edited = structuredClone(doc);
-    edited.content![0].content![0] = { type: "text", text: "Look at " };
-    expect(serializeDocToMdx(edited, snapshot, off)).toBe(
-      'Look at ![the logo](/logo.png "Logo") and [![badge](/b.svg)](/ci).\n',
-    );
+  test("off, the file round-trips byte-for-byte, and normalizing is stable", () => {
+    const { doc, snapshot } = parseMdxToDoc(source, syntax);
+    expect(serializeDocToMdx(doc, snapshot, syntax)).toBe(source);
+    const once = serializeDocToMdx(doc, undefined, syntax);
+    expect(serializeDocToMdx(parseMdxToDoc(once, syntax).doc, undefined, syntax)).toBe(once);
   });
 });
 
-describe("list switches are independent", () => {
-  test("taskList: false leaves bullet lists modeled", () => {
-    const { doc } = parseMdxToDoc("- a\n\n* [ ] b\n", createSyntax([], { taskList: false }));
-    expect(doc.content!.map((node) => node.type)).toEqual(["bulletList", "verbatim"]);
-  });
-
-  test("bulletList: false leaves task and numbered lists modeled", () => {
-    const { doc } = parseMdxToDoc(
-      "- a\n\n* [ ] b\n\n1. c\n",
-      createSyntax([], { bulletList: false }),
-    );
-    expect(doc.content!.map((node) => node.type)).toEqual(["verbatim", "taskList", "orderedList"]);
-  });
-});
-
-test("a files fence still follows filesFenceSpecs with codeBlock: false", () => {
-  const syntax = createSyntax(filesFenceSpecs, { codeBlock: false });
-  const { doc } = parseMdxToDoc("```files\nsrc\n└── index.ts\n```\n\n```ts\nx\n```\n", syntax);
-  expect(doc.content!.map((node) => node.type)).toEqual([
-    componentTypeName(filesFenceSpecs[0]),
-    "verbatim",
+test("image: false reads `![alt](src)` as `!` and a link", () => {
+  const { doc } = parseMdxToDoc("See ![alt](/a.png).\n", createSyntax([], { image: false }));
+  expect(doc.content![0].content).toEqual([
+    { type: "text", text: "See !" },
+    {
+      type: "text",
+      text: "alt",
+      marks: [{ type: "link", attrs: { href: "/a.png", title: null } }],
+    },
+    { type: "text", text: "." },
   ]);
+});
+
+test("codeBlock: false turns off files fences too", () => {
+  const syntax = createSyntax(filesFenceSpecs, { codeBlock: false });
+  const { doc } = parseMdxToDoc("```files\nsrc\n└── index.ts\n```\n", syntax);
+  expect(doc.content!.map((node) => node.type)).toEqual(["paragraph"]);
 });
 
 /**
@@ -131,39 +98,32 @@ test("a files fence still follows filesFenceSpecs with codeBlock: false", () => 
  * source: serializing the container adds them back, once.
  */
 describe("verbatim blocks in containers", () => {
-  const syntax = createSyntax([], { codeBlock: false });
-
-  function editFirstText(doc: JSONContent, text: string): JSONContent {
-    const edited = structuredClone(doc);
-    const paragraph = find(edited, "paragraph")!;
-    paragraph.content = [{ type: "text", text }];
-    return edited;
-  }
+  const syntax = createSyntax([], { directives: true });
 
   const cases: [string, string, string, string][] = [
     [
       "a block quote",
-      "> Note:\n>\n> ```js\n> const a = 1;\n>\n>   indented();\n> ```\n",
-      "```js\nconst a = 1;\n\n  indented();\n```",
-      "> Edited\n>\n> ```js\n> const a = 1;\n>\n>   indented();\n> ```\n",
+      "> Note:\n>\n> :::unknown\n> body\n>\n>   indented\n> :::\n",
+      ":::unknown\nbody\n\n  indented\n:::",
+      "> Edited\n>\n> :::unknown\n> body\n>\n>   indented\n> :::\n",
     ],
     [
       "a list item",
-      "- Install:\n\n  ```sh\n  npm i\n  ```\n",
-      "```sh\nnpm i\n```",
-      "- Edited\n\n  ```sh\n  npm i\n  ```\n",
+      "- Install:\n\n  :::unknown\n  body\n  :::\n",
+      ":::unknown\nbody\n:::",
+      "- Edited\n\n  :::unknown\n  body\n  :::\n",
     ],
     [
       "a quote in a list item",
-      "1. Run:\n   > ```sh\n   > npm i\n   >   --save\n   > ```\n",
-      "```sh\nnpm i\n  --save\n```",
-      "1. Edited\n   > ```sh\n   > npm i\n   >   --save\n   > ```\n",
+      "1. Run:\n   > :::unknown\n   > body\n   > :::\n",
+      ":::unknown\nbody\n:::",
+      "1. Edited\n   > :::unknown\n   > body\n   > :::\n",
     ],
     [
       "a list item in a quote",
-      "> - Run:\n>\n>   ```sh\n>   npm i\n>   ```\n",
-      "```sh\nnpm i\n```",
-      "> - Edited\n>\n>   ```sh\n>   npm i\n>   ```\n",
+      "> - Run:\n>\n>   :::unknown\n>   body\n>   :::\n",
+      ":::unknown\nbody\n:::",
+      "> - Edited\n>\n>   :::unknown\n>   body\n>   :::\n",
     ],
   ];
 
@@ -175,18 +135,12 @@ describe("verbatim blocks in containers", () => {
 
     test("editing the container writes the markers once", () => {
       const { doc, snapshot } = parseMdxToDoc(source, syntax);
-      const out = serializeDocToMdx(editFirstText(doc, "Edited"), snapshot, syntax);
+      const copy = structuredClone(doc);
+      find(copy, "paragraph")!.content = [{ type: "text", text: "Edited" }];
+      const out = serializeDocToMdx(copy, snapshot, syntax);
       expect(out).toBe(edited);
       expect(find(parseMdxToDoc(out, syntax).doc, "verbatim")!.attrs!.value).toBe(value);
     });
-  });
-
-  test("an unknown directive in a quote", () => {
-    const directives = createSyntax([], { directives: true });
-    const source = "> :::unknown\n> body line\n> :::\n";
-    const { doc } = parseMdxToDoc(source, directives);
-    expect(find(doc, "verbatim")!.attrs!.value).toBe(":::unknown\nbody line\n:::");
-    expect(serializeDocToMdx(doc, undefined, directives)).toBe(source);
   });
 });
 
@@ -212,15 +166,13 @@ describe("schema", () => {
     ]) {
       expect(schema.nodes[name], name).toBeUndefined();
     }
-    expect(schema.nodes.verbatim).toBeDefined();
-    expect(schema.nodes.verbatimInline).toBeDefined();
   });
 
-  test("the list item stays while one list type is on", () => {
-    const { nodes } = getSchema(editorExtensions({ syntax: { bulletList: false } }));
-    expect(nodes.bulletList).toBeUndefined();
+  test("taskList: false keeps the other lists", () => {
+    const { nodes } = getSchema(editorExtensions({ syntax: { taskList: false } }));
+    expect(nodes.taskList).toBeUndefined();
+    expect(nodes.bulletList).toBeDefined();
     expect(nodes.orderedList).toBeDefined();
-    expect(nodes.listItem).toBeDefined();
   });
 
   test("a document parsed with every block off fits the narrowed schema", () => {

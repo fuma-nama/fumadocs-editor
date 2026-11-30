@@ -54,10 +54,7 @@ function sliceSource(node: MdNode, ctx: FromMdastContext): string {
   return dedent(ctx.source.slice(start, end), ctx);
 }
 
-/**
- * a block kept as authored, edited as source: one the converter doesn't
- * model, or one the syntax switched off
- */
+/** a block the converter doesn't model: kept as authored, edited as source */
 function verbatimBlock(node: MdNode, ctx: FromMdastContext): JSONContent {
   return { type: "verbatim", attrs: { value: sliceSource(node, ctx) } };
 }
@@ -239,12 +236,10 @@ function phrasingToInline(
       case "image":
         out.push(
           withMarks(
-            ctx.syntax.options.image === false
-              ? { type: "verbatimInline", attrs: { value: sliceSource(node, ctx) } }
-              : {
-                  type: "image",
-                  attrs: { src: node.url, alt: node.alt ?? null, title: node.title ?? null },
-                },
+            {
+              type: "image",
+              attrs: { src: node.url, alt: node.alt ?? null, title: node.title ?? null },
+            },
             marks,
           ),
         );
@@ -289,9 +284,6 @@ function withSpread(node: JSONContent, spread: boolean | null | undefined): JSON
 
 function listToNode(node: List, ctx: FromMdastContext): JSONContent {
   const isTask = node.children.some((item) => typeof item.checked === "boolean");
-  // a task list off stays verbatim: as a bullet list it would lose its boxes
-  const type = isTask ? "taskList" : node.ordered ? "orderedList" : "bulletList";
-  if (ctx.syntax.options[type] === false) return verbatimBlock(node, ctx);
 
   const itemToNode = (item: ListItem): JSONContent => {
     const content = item.children.map((child) => blockToNode(child, ctx));
@@ -394,7 +386,6 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
   const { source } = parent;
   const start = node.position?.start.offset ?? 0;
   const ctx = { ...parent, prefix: source.slice(source.lastIndexOf("\n", start - 1) + 1, start) };
-  const { options } = ctx.syntax;
   switch (node.type) {
     case "paragraph": {
       // a registered element written inline on its own line (MDX parses
@@ -408,14 +399,12 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
       return { type: "paragraph", content: phrasingToInline(node.children, [], ctx) };
     }
     case "heading": {
-      if (options.heading === false) return verbatimBlock(node, ctx);
       const content = phrasingToInline(node.children, [], ctx);
       const attrs: Record<string, unknown> = { level: node.depth };
-      if (options.headingSuffixes !== false) extractHeadingSuffixes(content, attrs);
+      if (ctx.syntax.options.headingSuffixes !== false) extractHeadingSuffixes(content, attrs);
       return { type: "heading", attrs, content };
     }
     case "blockquote": {
-      if (options.blockquote === false) return verbatimBlock(node, ctx);
       const content = node.children.map((child) => blockToNode(child, ctx));
       return {
         type: "blockquote",
@@ -438,7 +427,6 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
         const component = jsx && componentToNode(jsx, specs.get(FENCE_FILES)!, ctx);
         if (component) return component;
       }
-      if (options.codeBlock === false) return verbatimBlock(node, ctx);
       return {
         type: "codeBlock",
         attrs: { language: node.lang ?? null, meta: node.meta ?? null },
@@ -446,12 +434,10 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
       };
     }
     case "thematicBreak":
-      if (options.horizontalRule === false) return verbatimBlock(node, ctx);
       return { type: "horizontalRule" };
     case "math":
       return mathToNode(node);
     case "table":
-      if (options.table === false) return verbatimBlock(node, ctx);
       return tableToNode(node, ctx);
     case "mdxJsxFlowElement": {
       const component = blockComponentToNode(node, ctx);
@@ -479,7 +465,6 @@ export function blockToNode(node: RootContent, parent: FromMdastContext): JSONCo
     case "mdxjsEsm":
       return { type: "mdxjsEsm", attrs: { value: node.value } };
     case "yaml":
-      if (options.frontmatter === false) return verbatimBlock(node, ctx);
       return {
         type: "frontmatter",
         content: node.value ? [{ type: "text", text: node.value }] : [],

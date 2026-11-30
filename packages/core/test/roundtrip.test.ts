@@ -15,13 +15,12 @@ import type { DocSnapshot } from "../src/document";
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const fixturesDir = path.join(dir, "fixtures");
 
-/** every block switch off: each construct is kept verbatim */
+/** every block switch off: their syntax parses as plain Markdown */
 const blocksOff = createSyntax([], {
   frontmatter: false,
   heading: false,
   blockquote: false,
-  bulletList: false,
-  orderedList: false,
+  list: false,
   taskList: false,
   codeBlock: false,
   horizontalRule: false,
@@ -116,7 +115,6 @@ describe.skipIf(!existsSync(corpus))("fumadocs docs corpus", () => {
     ["math", createSyntax([], { math: true })],
     ["files fence", createSyntax(filesFenceSpecs)],
     ["all dialects", createSyntax([admonitionSpec, ...filesFenceSpecs], { math: true })],
-    ["every block off", blocksOff],
   ] as const;
 
   for (const [label, syntax] of syntaxes) {

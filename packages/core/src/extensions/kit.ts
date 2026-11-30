@@ -165,8 +165,6 @@ export function editorExtensions({
   syntax = {},
 }: EditorExtensionsOptions = {}): Extensions {
   const on = (key: keyof SyntaxOptions) => syntax[key] !== false;
-  const bulletList = on("bulletList");
-  const orderedList = on("orderedList");
   return [
     StarterKit.configure({
       underline: false,
@@ -194,10 +192,8 @@ export function editorExtensions({
     ...(codeBlock && on("codeBlock") ? [CodeBlockMdx] : []),
     LinkMdx.configure({ openOnClick: false }),
     ...(image && on("image") ? [Image.configure({ inline: true })] : []),
-    ...(bulletList ? [BulletListMdx] : []),
-    ...(orderedList ? [OrderedListMdx] : []),
-    ...(bulletList || orderedList ? [ListItemMdx] : []),
-    ...(on("taskList") ? [TaskListMdx, TaskItemMdx.configure({ nested: true })] : []),
+    ...(on("list") ? [BulletListMdx, OrderedListMdx, ListItemMdx] : []),
+    ...(on("list") && on("taskList") ? [TaskListMdx, TaskItemMdx.configure({ nested: true })] : []),
     // prosemirror-tables would otherwise turn a node-selected table into a
     // CellSelection: the table then rings and moves like any other block
     ...(on("table")

@@ -85,11 +85,10 @@ export interface ComponentSpec {
  * byte-for-byte. Disabling a feature only stops it being structurally
  * editable.
  *
- * Dialects (`headingSuffixes`, `directives`, `math`) change how text
- * parses. Block switches (`codeBlock`, `frontmatter`, …) are named after
- * the node they turn off and default true. Off, the construct is kept
- * verbatim, and the node is left out of the schema
- * (`editorExtensions({ syntax })`), so the editor can't create one.
+ * Dialects (`headingSuffixes`, `directives`, `math`) add syntax. Block
+ * switches (`codeBlock`, `frontmatter`, …) default true and take syntax
+ * away: off, the parser doesn't read it, so its text is plain Markdown
+ * text, and its node is left out of the schema (`editorExtensions({ syntax })`).
  */
 export interface SyntaxOptions {
   /**
@@ -115,22 +114,17 @@ export interface SyntaxOptions {
   heading?: boolean;
   /** `>` block quotes. Default true. */
   blockquote?: boolean;
-  /** `-` / `*` bullet lists. Default true. */
-  bulletList?: boolean;
-  /** `1.` numbered lists. Default true. */
-  orderedList?: boolean;
-  /**
-   * GFM task lists (`- [ ]`). Default true. Off, a task list is kept
-   * verbatim, not read as a bullet list.
-   */
+  /** Bullet and numbered lists, task lists with them. Default true. */
+  list?: boolean;
+  /** GFM task lists (`- [ ]`); off, the box is text in a bullet list. Default true. */
   taskList?: boolean;
-  /** Fenced code blocks. Default true. A ` ```files ` fence follows `filesFenceSpecs`. */
+  /** Fenced code blocks, ` ```files ` fences included. Default true. */
   codeBlock?: boolean;
   /** Thematic breaks (`---`), the editor's divider. Default true. */
   horizontalRule?: boolean;
   /** GFM tables. Default true. */
   table?: boolean;
-  /** Images (`![alt](src)`), kept inline as source when off. Default true. */
+  /** Images (`![alt](src)`); off, `!` and a link. Default true. */
   image?: boolean;
 }
 

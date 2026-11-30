@@ -52,7 +52,7 @@ async function openSlashMenu(editor: Editor): Promise<HTMLButtonElement[]> {
 
 const source = "Intro.\n\n```js\nconst a = 1;\n```\n\n## Title\n";
 
-test("a block switched off is verbatim and missing from the schema", async () => {
+test("a block switched off is plain text and missing from the schema", async () => {
   const editor = await mount({
     defaultValue: source,
     syntax: { codeBlock: false, heading: false },
@@ -61,9 +61,10 @@ test("a block switched off is verbatim and missing from the schema", async () =>
   expect(editor.schema.nodes.heading).toBeUndefined();
   expect(editor.getJSON().content!.map((node) => node.type)).toEqual([
     "paragraph",
-    "verbatim",
-    "verbatim",
+    "paragraph",
+    "paragraph",
   ]);
+  expect(editor.state.doc.lastChild!.textContent).toBe("## Title");
 });
 
 test("the slash menu leaves out what the schema lacks", async () => {
